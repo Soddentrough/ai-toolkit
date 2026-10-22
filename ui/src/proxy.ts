@@ -1,4 +1,4 @@
-// middleware.ts (at the root of your project)
+// proxy.ts (at the root of your project)
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { isReadProtectionDisabled, isValidReadKey, READ_KEY_PARAM } from '@/server/readKey';
@@ -7,7 +7,7 @@ import { isReadProtectionDisabled, isValidReadKey, READ_KEY_PARAM } from '@/serv
 // album art is fetched by plain <img> tags, which cannot send the bearer token
 const publicRoutes = ['/api/img/', '/api/files/', '/api/audio/art/'];
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   // check env var for AI_TOOLKIT_AUTH, if not set, approve all requests
   // if it is set make sure bearer token matches
   const tokenToUse = process.env.AI_TOOLKIT_AUTH || null;
