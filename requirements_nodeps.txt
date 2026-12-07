@@ -1,0 +1,14 @@
+# These packages declare `torch` (and/or `torchvision`) in their PyPI metadata,
+# which can pull PyPI's default CUDA `torch` + `cuda-toolkit`/`nvidia-*` wheels
+# on Linux when `torch`/`torchvision` is missing, below PyPI's floor, or upgraded.
+# On ROCm or system-PyTorch setups, install after requirements_base.txt using:
+#   pip install --no-deps -r requirements_nodeps.txt
+accelerate
+bitsandbytes
+controlnet_aux
+lpips
+lycoris-lora
+optimum-quanto
+peft
+pytorch-wavelets
+timm

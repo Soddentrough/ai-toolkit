@@ -21,6 +21,13 @@ if "SEED" in os.environ:
 
 sys.path.insert(0, os.getcwd())
 
+# Ensure Python's amdsmi matches ROCM_HOME/ROCM_PATH's libamd_smi.so loaded by torch.cuda's CDLL hook
+_rocm_home = os.getenv("ROCM_HOME") or os.getenv("ROCM_PATH")
+if _rocm_home:
+    _rocm_amdsmi_parent = os.path.join(_rocm_home, "share", "amd_smi")
+    if os.path.isdir(os.path.join(_rocm_amdsmi_parent, "amdsmi")) and _rocm_amdsmi_parent not in sys.path:
+        sys.path.insert(0, _rocm_amdsmi_parent)
+
 # The UI launches jobs with no console; keep anything we shell out to (torch
 # compiles, HF git downloads) from flashing a console window. Must come before
 # any import that might spawn a subprocess.
@@ -124,6 +131,7 @@ def main():
         print_acc(f"Running {len(config_file_list)} job{'' if len(config_file_list) == 1 else 's'}")
 
     for config_file in config_file_list:
+        job = None
         try:
             job = get_job(config_file, args.name)
             job.run()
@@ -134,7 +142,8 @@ def main():
             print_acc(f"Error running job: {format_gpu_error_message(e)}")
             jobs_failed += 1
             try:
-                job.process[0].on_error(e)
+                if job is not None and getattr(job, "process", None):
+                    job.process[0].on_error(e)
             except Exception as e2:
                 print_acc(f"Error running on_error: {e2}")
             if not args.recover:
@@ -142,7 +151,8 @@ def main():
                 raise e
         except KeyboardInterrupt as e:
             try:
-                job.process[0].on_error(e)
+                if job is not None and getattr(job, "process", None):
+                    job.process[0].on_error(e)
             except Exception as e2:
                 print_acc(f"Error running on_error: {e2}")
             if not args.recover:

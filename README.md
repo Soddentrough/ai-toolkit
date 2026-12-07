@@ -154,14 +154,17 @@ git clone https://github.com/Soddentrough/ai-toolkit.git
 cd ai-toolkit
 python3 -m venv venv
 source venv/bin/activate
-# Install PyTorch first for your GPU backend:
 # NVIDIA CUDA (x86_64 and ARM64 Linux, including DGX Spark / DGX OS):
 pip3 install --no-cache-dir torch==2.13.0 torchvision==0.28.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
-# OR AMD ROCm (ROCm 7.1+):
-pip3 install --no-cache-dir torch==2.13.0 torchvision==0.28.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/rocm7.1
-
 pip3 install -r requirements.txt
+
+# OR AMD ROCm (ROCm 7.1+) / system-PyTorch setups:
+pip3 install --no-cache-dir torch==2.13.0 torchvision==0.28.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/rocm7.1
+pip3 install -r requirements_base.txt
+pip3 install --no-deps -r requirements_nodeps.txt
 ```
+
+> **Note for ROCm / system-PyTorch setups:** Installing `requirements_nodeps.txt` with `--no-deps` prevents its `torch`/`torchvision`-dependent packages from pulling PyPI's default CUDA `torch` and `cuda-toolkit`/`nvidia-*` wheels (their non-torch runtime dependencies are included in [requirements_base.txt](requirements_base.txt)).
 
 
 Windows:

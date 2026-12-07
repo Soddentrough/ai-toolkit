@@ -22,7 +22,7 @@ try:
     from flash_attn import flash_attn_varlen_func
 
     _FLASH_ATTN_AVAILABLE = True
-except ImportError:
+except Exception:
     flash_attn_varlen_func = None
     _FLASH_ATTN_AVAILABLE = False
 

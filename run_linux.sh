@@ -15,6 +15,18 @@ PID_FILE="$SCRIPT_DIR/.aitk_ui.pid"
 LOG_FILE="$SCRIPT_DIR/.aitk_ui.log"
 UI_PORT="${AI_TOOLKIT_PORT:-8675}"
 
+# Match Python's amdsmi package to $ROCM_HOME / $ROCM_PATH's libamd_smi.so.
+# PyTorch's _amdsmi_cdll_hook prefers $ROCM_HOME/lib/libamd_smi.so; if system
+# site-packages has a different amdsmi version, import torch fails with an
+# undefined symbol error unless $ROCM_HOME/share/amd_smi precedes it.
+_rocm_home="${ROCM_HOME:-${ROCM_PATH:-}}"
+if [[ -n "$_rocm_home" && -d "$_rocm_home/share/amd_smi/amdsmi" ]]; then
+    case ":${PYTHONPATH:-}:" in
+        *":$_rocm_home/share/amd_smi:"*) ;;
+        *) export PYTHONPATH="$_rocm_home/share/amd_smi${PYTHONPATH:+:$PYTHONPATH}" ;;
+    esac
+fi
+
 # ── Colors & Output Helpers ──────────────────────────────────────────
 if [[ -t 1 ]]; then
     C_CYAN='\033[36m'
@@ -157,9 +169,13 @@ elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
 print(f"OK:PyTorch {torch.__version__} ({backend})")
 PYEOF
         )"; then
-            local missing_pkgs="${py_check_out#MISSING:}"
-            err "Missing critical Python packages: ${missing_pkgs}"
-            err "Please install the required Python packages into your system environment before running."
+            if [[ "$py_check_out" == MISSING:* ]]; then
+                local missing_pkgs="${py_check_out#MISSING:}"
+                err "Missing critical Python packages: ${missing_pkgs}"
+                err "Please install the required Python packages into your system environment before running."
+            else
+                err "Python environment check failed while importing PyTorch (see error output above)."
+            fi
             missing=1
         else
             ok "Python packages: ${py_check_out#OK:}"

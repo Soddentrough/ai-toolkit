@@ -26,9 +26,14 @@ from einops import repeat
 
 from ..utils.import_utils import is_flash_attn_available
 
+_FLASH_ATTN_VARLEN_AVAILABLE = False
 if is_flash_attn_available():
-    from flash_attn import flash_attn_varlen_func
-    from flash_attn.bert_padding import index_first_axis, pad_input, unpad_input
+    try:
+        from flash_attn import flash_attn_varlen_func
+        from flash_attn.bert_padding import index_first_axis, pad_input, unpad_input
+        _FLASH_ATTN_VARLEN_AVAILABLE = True
+    except Exception:
+        _FLASH_ATTN_VARLEN_AVAILABLE = False
 
 
 from diffusers.models.attention_processor import Attention
@@ -51,7 +56,7 @@ class OmniGen2AttnProcessorFlash2Varlen:
 
     def __init__(self) -> None:
         """Initialize the attention processor."""
-        if not is_flash_attn_available():
+        if not _FLASH_ATTN_VARLEN_AVAILABLE:
             raise ImportError(
                 "OmniGen2AttnProcessorFlash2Varlen requires flash_attn. "
                 "Please install flash_attn."

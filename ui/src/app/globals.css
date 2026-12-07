@@ -107,52 +107,66 @@ body {
   will-change: transform;
 }
 
-@layer components {
-  /* control */
-  .aitk-react-select-container .aitk-react-select__control {
-    @apply flex w-full h-8 min-h-0 px-0 text-sm bg-gray-950 dark:bg-gray-800 border border-gray-700 rounded-sm hover:border-gray-600 items-center;
-  }
+/* Keep react-select overrides unlayered so they beat react-select's unlayered
+   Emotion styles under Tailwind v4 CSS Cascade Layers. */
 
-  /* selected label */
-  .aitk-react-select-container .aitk-react-select__single-value {
-    @apply flex-1 min-w-0 truncate text-sm text-gray-200;
-  }
+/* control */
+.aitk-react-select-container .aitk-react-select__control {
+  @apply flex w-full h-8 min-h-0 px-0 text-sm bg-gray-950 dark:bg-gray-800 border border-gray-700 rounded-sm hover:border-gray-600 items-center;
+}
 
-  /* invisible input (keeps focus & typing, never wraps) */
-  .aitk-react-select-container .aitk-react-select__input-container {
-    @apply text-gray-200;
-  }
+/* selected label */
+.aitk-react-select-container .aitk-react-select__single-value {
+  @apply flex-1 min-w-0 truncate text-sm text-gray-200;
+}
 
-  /* focus */
-  .aitk-react-select-container .aitk-react-select__control--is-focused {
-    @apply ring-2 ring-gray-600 border-transparent hover:border-transparent shadow-none;
-  }
+/* invisible input (keeps focus & typing, never wraps) */
+.aitk-react-select-container .aitk-react-select__input-container {
+  @apply text-gray-200;
+}
 
-  /* menu */
-  .aitk-react-select-container .aitk-react-select__menu {
-    @apply bg-gray-950 dark:bg-gray-800 border border-gray-700;
-  }
+/* focus */
+.aitk-react-select-container .aitk-react-select__control--is-focused {
+  @apply ring-2 ring-gray-600 border-transparent hover:border-transparent shadow-none;
+}
 
-  /* options */
-  .aitk-react-select-container .aitk-react-select__option {
-    @apply text-sm text-gray-200 bg-gray-950 dark:bg-gray-800 hover:bg-gray-700 dark:hover:bg-gray-700 cursor-pointer;
-  }
+/* menu */
+.aitk-react-select-container .aitk-react-select__menu {
+  @apply bg-gray-950 dark:bg-gray-800 border border-gray-700;
+}
 
-  /* indicator separator */
-  .aitk-react-select-container .aitk-react-select__indicator-separator {
-    @apply bg-gray-600;
-  }
+/* group heading */
+.aitk-react-select-container .aitk-react-select__group-heading {
+  @apply text-gray-400;
+}
 
-  /* indicators */
-  .aitk-react-select-container .aitk-react-select__indicators,
-  .aitk-react-select-container .aitk-react-select__indicator {
-    @apply py-0 flex items-center;
-  }
+/* options */
+.aitk-react-select-container .aitk-react-select__option {
+  @apply text-sm text-gray-200 bg-gray-950 dark:bg-gray-800 hover:bg-gray-700 dark:hover:bg-gray-700 cursor-pointer;
+}
 
-  /* placeholder */
-  .aitk-react-select-container .aitk-react-select__placeholder {
-    @apply text-sm text-gray-200;
-  }
+.aitk-react-select-container .aitk-react-select__option--is-focused {
+  @apply bg-gray-700 text-gray-100;
+}
+
+.aitk-react-select-container .aitk-react-select__option--is-selected {
+  @apply bg-gray-600 text-gray-100;
+}
+
+/* indicator separator */
+.aitk-react-select-container .aitk-react-select__indicator-separator {
+  @apply bg-gray-600;
+}
+
+/* indicators */
+.aitk-react-select-container .aitk-react-select__indicators,
+.aitk-react-select-container .aitk-react-select__indicator {
+  @apply py-0 flex items-center;
+}
+
+/* placeholder */
+.aitk-react-select-container .aitk-react-select__placeholder {
+  @apply text-sm text-gray-200;
 }
 
 /* Generate page sidebar: tighter version of the shared form inputs */

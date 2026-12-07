@@ -21,4 +21,26 @@ def force_hf_hub_progress_bars():
     hf_tqdm.is_tqdm_disabled = is_tqdm_disabled
 
 
+def ensure_torch_jit_compat():
+    """PyTorch 2.17+ removed torch.jit.script/script_method; provide a no-op
+    pass-through decorator so third-party packages (e.g. kornia, flash_attn)
+    that still decorate eager Python functions with @torch.jit.script import cleanly."""
+    try:
+        import torch
+    except ImportError:
+        return
+
+    if hasattr(torch, "jit"):
+        def _noop_jit_script(obj=None, *args, **kwargs):
+            if obj is None:
+                return lambda fn: fn
+            return obj
+
+        if not hasattr(torch.jit, "script"):
+            torch.jit.script = _noop_jit_script
+        if not hasattr(torch.jit, "script_method"):
+            torch.jit.script_method = _noop_jit_script
+
+
 force_hf_hub_progress_bars()
+ensure_torch_jit_compat()

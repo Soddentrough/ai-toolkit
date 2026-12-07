@@ -30,7 +30,10 @@ else:
     from torch.nn import RMSNorm
 
 if is_flash_attn_available():
-    from flash_attn.ops.activations import swiglu
+    try:
+        from flash_attn.ops.activations import swiglu
+    except Exception:
+        from .components import swiglu
 else:
     from .components import swiglu
 

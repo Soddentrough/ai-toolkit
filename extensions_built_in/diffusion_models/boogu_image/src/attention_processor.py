@@ -23,7 +23,7 @@ try:
     from flash_attn.bert_padding import index_first_axis, pad_input, unpad_input
 
     _FLASH_ATTN_AVAILABLE = True
-except ImportError:  # flash-attn is optional; "native" SDPA needs none of this.
+except Exception:  # flash-attn is optional; "native" SDPA needs none of this.
     flash_attn_varlen_func = None
     index_first_axis = pad_input = unpad_input = None
     _FLASH_ATTN_AVAILABLE = False

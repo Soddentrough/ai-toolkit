@@ -4,8 +4,6 @@ import path from 'path';
 import fs from 'fs';
 import { getTrainingFolder } from '@/server/settings';
 import { DatabaseSync } from 'node:sqlite';
-import zlib from 'zlib';
-import { promisify } from 'util';
 
 export const runtime = 'nodejs';
 
@@ -32,13 +30,11 @@ const SERIES_SQL = `
   )
 `;
 
-const gzip = promisify(zlib.gzip);
-
 // GET /api/jobs/:id/loss?since_step=N
 // Returns every metric key in one response: {keys, since_step, series: {key:
 // {steps: number[], values: (number|null)[]}}}. Points with step >= since_step
-// are included (default 0 = everything). The body is gzipped when the client
-// accepts it; a 150k-step run with a dozen keys is tens of MB uncompressed.
+// are included (default 0 = everything). Next.js (`compress: true`) compresses
+// the JSON response automatically and strips Route Handler `Content-Encoding`.
 export async function GET(request: NextRequest, { params }: { params: { jobID: string } }) {
   // this must be awaited to avoid TS error
   const { jobID } = await params;
@@ -80,20 +76,12 @@ export async function GET(request: NextRequest, { params }: { params: { jobID: s
     db.close();
   }
 
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'Cache-Control': 'no-store',
-    Vary: 'Accept-Encoding',
-  };
-  const acceptEncoding = request.headers.get('accept-encoding') ?? '';
-  if (/\bgzip\b/.test(acceptEncoding)) {
-    // Level 1: the payload is mostly digits, so higher levels buy ~5% for 3x
-    // the CPU time.
-    const gz = await gzip(Buffer.from(body), { level: 1 });
-    headers['Content-Encoding'] = 'gzip';
-    return new NextResponse(gz, { headers });
-  }
-  return new NextResponse(body, { headers });
+  return new NextResponse(body, {
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    },
+  });
 }
 
 // Delete every logged step in [min_step, max_step] (inclusive) across all
