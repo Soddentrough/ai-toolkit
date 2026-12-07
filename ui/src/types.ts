@@ -205,6 +205,7 @@ export interface QuantizeKwargsConfig {
 
 export interface ModelConfig {
   name_or_path: string;
+  extras_name_or_path?: string;
   quantize: boolean;
   quantize_te: boolean;
   qtype: string;

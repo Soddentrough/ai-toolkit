@@ -34,6 +34,13 @@ class QwenImage21TextEncoder(Qwen3VLTextEncoder):
         ("Comfy-Org/Qwen-Image-2.1", "text_encoder"): _COMFY_FILES,
         ("Qwen/Qwen-Image-2.1", "text_encoder"): _COMFY_FILES,
     }
+    _LOCAL_FP8_FILES = [
+        "text_encoders/Qwen-Image-2.1-text_encoder-FP8.safetensors",
+    ]
+    aitk_local_weight_names = {
+        ("Comfy-Org/Qwen-Image-2.1", "text_encoder"): _LOCAL_FP8_FILES,
+        ("Qwen/Qwen-Image-2.1", "text_encoder"): _LOCAL_FP8_FILES,
+    }
 
     @classmethod
     def convert_state_dict_on_load(cls, state_dict):

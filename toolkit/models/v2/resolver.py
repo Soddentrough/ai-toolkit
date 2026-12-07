@@ -42,7 +42,7 @@ def comfy_precision_rank(filename: str, qtype: Optional[str] = None) -> int:
     qt = (qtype or "").lower()
     if qt.startswith("convrot"):
         order = [is_convrot, is_fp8_mixed, is_fp8, is_bf16, is_fp16]
-    elif "float8" in qt or qt == "qfloat8":
+    elif "float8" in qt or "fp8" in qt or qt == "qfloat8":
         order = [is_fp8_mixed, is_fp8, is_bf16, is_fp16, is_convrot]
     elif "nvfp4" in qt:
         order = [is_nvfp4, is_bf16, is_fp16, is_convrot, is_fp8]

@@ -245,7 +245,12 @@ export default function TrainingForm() {
   useEffect(() => {
     if (isGPUInfoLoaded) {
       if (gpuIDs === null && gpuList.length > 0) {
-        setGpuIDs(`${gpuList[0].index}`);
+        const bestGpu = gpuList.reduce((best, gpu) => {
+          const bestFree = best.memory?.free ?? 0;
+          const gpuFree = gpu.memory?.free ?? 0;
+          return gpuFree > bestFree ? gpu : best;
+        }, gpuList[0]);
+        setGpuIDs(`${bestGpu.index}`);
       }
     }
   }, [gpuList, isGPUInfoLoaded]);

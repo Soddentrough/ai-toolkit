@@ -102,6 +102,9 @@ class OstrisModelMixin:
     # (resolver.comfy_precision_rank); a locally-present candidate always wins
     # over a download.
     aitk_comfy_weight_names: Dict[str, List[str]] = {}
+    # local-only weight candidates under MODELS_PATH checked ahead of downloads
+    # (never triggers a Hub fetch when absent on disk)
+    aitk_local_weight_names: Dict[str, List[str]] = {}
 
     # ---- tokenizer/processor source, for text-encoder modules ----
     aitk_tokenizer_repo: Optional[str] = None
@@ -565,13 +568,24 @@ class OstrisModelMixin:
 
     @staticmethod
     def _resolve_single_file(name_or_path: str) -> str:
-        """Resolve a .safetensors reference to a local file, downloading
-        'org/repo/path/file.safetensors' hub references as needed."""
+        """Resolve a .safetensors reference to a local file, checking cwd,
+        MODELS_PATH (including stripping a leading 'models/' prefix), or Hub."""
+        from toolkit.paths import MODELS_PATH, TOOLKIT_ROOT
+        from toolkit.models.v2.resolver import resolve_comfy_file
+
         if os.path.isfile(name_or_path):
             return name_or_path
+        for root in (MODELS_PATH, TOOLKIT_ROOT):
+            candidate = os.path.join(root, name_or_path)
+            if os.path.isfile(candidate):
+                return candidate
+        rel = name_or_path[len("models/") :] if name_or_path.startswith("models/") else name_or_path
+        found = resolve_comfy_file(rel, repo_id="", local_only=True)
+        if found is not None:
+            return found
         parts = name_or_path.split("/")
         if len(parts) < 3:
-            raise ValueError(
+            raise FileNotFoundError(
                 f"'{name_or_path}' is not a local file or a hub file reference "
                 "('org/repo/filename.safetensors')."
             )
@@ -666,6 +680,12 @@ class OstrisModelMixin:
         has_quant_markers = "scaled_fp8" in state_dict or any(
             k.endswith(".comfy_quant") for k in state_dict
         )
+        has_torchao_fp8 = any(k.endswith("._weight_qdata") for k in state_dict)
+        has_raw_fp8 = (
+            not has_quant_markers
+            and not has_torchao_fp8
+            and any(v.dtype == torch.float8_e4m3fn for v in state_dict.values())
+        )
         if config is None:
             config = cls.aitk_config_from_state_dict(state_dict)
         if config is None:
@@ -698,6 +718,33 @@ class OstrisModelMixin:
                     if isinstance(m, OstrisLinear) and m.bias is not None:
                         m.bias.data = m.bias.data.to(dtype=dtype)
             model.aitk_is_quantized = True
+        elif has_torchao_fp8:
+            from toolkit.util.comfy_quant_import import import_torchao_fp8_layers
+
+            state_dict, num_quantized = import_torchao_fp8_layers(
+                model, state_dict, orig_dtype=dtype
+            )
+            if cls.aitk_cast_quantized_load:
+                for key, value in state_dict.items():
+                    if value.is_floating_point():
+                        state_dict[key] = value.to(dtype=dtype)
+            cls._load_state_dict_with_quantized(model, state_dict)
+            model.aitk_is_quantized = True
+            model.aitk_qtype = "fp8_rowwise"
+        elif has_raw_fp8:
+            from toolkit.util.comfy_quant_import import import_raw_fp8_layers
+
+            state_dict, num_quantized = import_raw_fp8_layers(
+                model, state_dict, orig_dtype=dtype
+            )
+            if cls.aitk_cast_on_load:
+                for key, value in state_dict.items():
+                    if value.is_floating_point():
+                        state_dict[key] = value.to(dtype=dtype)
+            cls._load_state_dict_with_quantized(model, state_dict)
+            if num_quantized > 0:
+                model.aitk_is_quantized = True
+                model.aitk_qtype = "fp8_rowwise"
         elif cls.aitk_cast_on_load:
             for key, value in state_dict.items():
                 if value.is_floating_point():
@@ -781,14 +828,37 @@ class OstrisModelMixin:
             # entries may carry their own comfy repo ({"repo": ..., "files": [...]})
             repo_id = candidates.get("repo", repo_id)
             candidates = candidates.get("files")
-        if not candidates or repo_id is None:
+
+        local_extra = None
+        if subfolder is not None:
+            local_extra = cls.aitk_local_weight_names.get((name_or_path, subfolder))
+        if local_extra is None:
+            local_extra = cls.aitk_local_weight_names.get(name_or_path)
+
+        hub_candidates = list(candidates or [])
+        all_local_candidates = list(local_extra or []) + [
+            c for c in hub_candidates if c not in (local_extra or [])
+        ]
+        if all_local_candidates:
+            found_local = resolve_comfy_candidates(
+                all_local_candidates,
+                repo_id=repo_id or "",
+                hf_token=hf_token,
+                status_fn=status_fn,
+                local_only=True,
+                qtype=qtype,
+            )
+            if found_local is not None:
+                return found_local
+
+        if not hub_candidates or repo_id is None or local_only:
             return None
         return resolve_comfy_candidates(
-            candidates,
+            hub_candidates,
             repo_id=repo_id,
             hf_token=hf_token,
             status_fn=status_fn,
-            local_only=local_only,
+            local_only=False,
             qtype=qtype,
         )
 

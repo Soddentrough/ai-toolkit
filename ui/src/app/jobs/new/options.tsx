@@ -147,9 +147,10 @@ export const groupModelOptions = (archs: ModelArch[]): GroupedSelectOption[] =>
 
 export const quantizationOptions: SelectOption[] = [
   { value: '', label: '- NONE -' },
-  { value: 'qfloat8', label: 'qfloat8 (default)' },
+  { value: 'convrot8', label: '8bit convrot (default)' },
+  { value: 'fp8_rowwise', label: '8bit FP8 rowwise (W8A8 native)' },
+  { value: 'qfloat8', label: 'qfloat8' },
   { value: 'float8', label: 'float8' },
-  { value: 'convrot8', label: '8bit convrot' },
   { value: 'convrot4', label: '4bit convrot (nvfp4)' },
   { value: 'nvfp4', label: 'nvfp4 (4bit weight only)' },
   { value: 'convrotint7', label: '7bit convrot' },
@@ -168,7 +169,7 @@ export const quantizationOptions: SelectOption[] = [
   { value: 'convrotw4a8', label: '4bit convrot W4A8 (int4 weights, int8 activations)' },
 ];
 
-export const defaultQtype = 'qfloat8';
+export const defaultQtype = 'convrot8';
 
 interface JobTypeOption extends SelectOption {
   disableSections?: DisableableSections[];
