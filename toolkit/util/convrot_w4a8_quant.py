@@ -62,7 +62,8 @@ _QUANT_ROW_ELEM_BUDGET = 1 << 22
 # saturate to [-128, 127]) instead of rint + clamp(-127, 127). The two differ only for a
 # code whose group value rounds to <= -127.5, which the fp8 scale rounding makes possible
 # but never happened on any Qwen3.8 tensor measured; prefill and decode share the grid.
-W4A8_SAT = True
+# PTX cvt.rni.sat.s8 is NVIDIA-only; on ROCm/HIP fall back to portable libdevice.rint + clamp.
+W4A8_SAT = getattr(torch.version, "hip", None) is None
 
 
 def _pack_codes(codes: torch.Tensor) -> torch.Tensor:

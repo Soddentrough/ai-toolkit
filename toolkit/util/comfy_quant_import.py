@@ -498,8 +498,8 @@ def import_raw_fp8_layers(
     from toolkit.util.float8_quant import Float8RowwiseQuantizer
 
     for key in list(state_dict.keys()):
-        val = state_dict[key]
-        if val.dtype != torch.float8_e4m3fn:
+        val = state_dict.get(key)
+        if val is None or val.dtype != torch.float8_e4m3fn:
             continue
         if key.endswith(".weight"):
             prefix = key[: -len(".weight")]

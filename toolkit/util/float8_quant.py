@@ -59,8 +59,8 @@ class Float8Quantizer(OstrisQuantizer):
         module.f8_scale.copy_(scale.reshape(1).view(torch.uint8))
 
 
-_triton_fp8_ok: Optional[bool] = None
-_fp8_rowwise_mm_ok: Optional[bool] = None
+_triton_fp8_ok_cache: dict[str, bool] = {}
+_fp8_rowwise_mm_ok_cache: dict[str, bool] = {}
 _warned_no_fp8_mm = False
 
 try:
@@ -93,24 +93,24 @@ except Exception:
     _HAS_TRITON = False
 
 
-def _triton_fp8_quant_available() -> bool:
-    global _triton_fp8_ok
-    if _triton_fp8_ok is not None:
-        return _triton_fp8_ok
-    if not _HAS_TRITON or not torch.cuda.is_available():
-        _triton_fp8_ok = False
+def _triton_fp8_quant_available(device) -> bool:
+    device = torch.device(device)
+    if not _HAS_TRITON or device.type != "cuda" or not torch.cuda.is_available():
         return False
+    key = str(device)
+    if key in _triton_fp8_ok_cache:
+        return _triton_fp8_ok_cache[key]
     try:
-        x = torch.ones((2, 64), device="cuda", dtype=torch.bfloat16)
-        q = torch.empty((2, 64), device="cuda", dtype=torch.float8_e4m3fn)
-        s = torch.empty((2, 1), device="cuda", dtype=torch.float32)
+        x = torch.ones((2, 64), device=device, dtype=torch.bfloat16)
+        q = torch.empty((2, 64), device=device, dtype=torch.float8_e4m3fn)
+        s = torch.empty((2, 1), device=device, dtype=torch.float32)
         _rowwise_fp8_quant_kernel[(2,)](
             x, q, s, x.stride(0), q.stride(0), 64, float(F8_MAX), BLOCK_N=64, num_warps=2
         )
-        _triton_fp8_ok = True
+        _triton_fp8_ok_cache[key] = True
     except Exception:
-        _triton_fp8_ok = False
-    return _triton_fp8_ok
+        _triton_fp8_ok_cache[key] = False
+    return _triton_fp8_ok_cache[key]
 
 
 def _quantize_fp8_rows_eager(x2d: torch.Tensor):
@@ -126,7 +126,7 @@ def _quantize_fp8_rows(x2d: torch.Tensor):
         m > 0
         and k <= 16384
         and x2d.is_cuda
-        and _triton_fp8_quant_available()
+        and _triton_fp8_quant_available(x2d.device)
     ):
         xc = x2d if x2d.stride(1) == 1 else x2d.contiguous()
         q = torch.empty((m, k), device=x2d.device, dtype=torch.float8_e4m3fn)
@@ -142,23 +142,24 @@ def _quantize_fp8_rows(x2d: torch.Tensor):
 
 
 def _fp8_rowwise_gemm_supported(device) -> bool:
-    global _fp8_rowwise_mm_ok, _warned_no_fp8_mm
+    global _warned_no_fp8_mm
     device = torch.device(device)
     if device.type != "cuda" or not torch.cuda.is_available():
         supported = False
     else:
-        if _fp8_rowwise_mm_ok is None:
+        key = str(device)
+        if key not in _fp8_rowwise_mm_ok_cache:
             try:
                 a = torch.zeros((16, 64), dtype=torch.float8_e4m3fn, device=device)
                 b = torch.zeros((16, 64), dtype=torch.float8_e4m3fn, device=device).t()
                 sa = torch.ones((16, 1), dtype=torch.float32, device=device)
                 sb = torch.ones((1, 16), dtype=torch.float32, device=device)
                 torch._scaled_mm(a, b, sa, sb, out_dtype=torch.bfloat16, use_fast_accum=True)
-                _fp8_rowwise_mm_ok = True
+                _fp8_rowwise_mm_ok_cache[key] = True
             except Exception as e:
                 print_acc(f"Float8Rowwise probe failed: {type(e).__name__}: {e}")
-                _fp8_rowwise_mm_ok = False
-        supported = _fp8_rowwise_mm_ok
+                _fp8_rowwise_mm_ok_cache[key] = False
+        supported = _fp8_rowwise_mm_ok_cache[key]
     if not supported and not _warned_no_fp8_mm:
         _warned_no_fp8_mm = True
         print_acc(

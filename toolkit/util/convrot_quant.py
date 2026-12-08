@@ -1477,7 +1477,12 @@ class ConvRotInt8Quantizer(OstrisQuantizer):
     def gemv_ok(self, module, x: torch.Tensor) -> bool:
         """Whether the prepared int8 decode GEMV handles this (module, input): plain
         int8 storage (not the packed intN subclasses), m <= 8, inference."""
-        if x.requires_grad or not x.is_cuda or x.numel() // module.in_features > INT8_GEMV_MAX_M:
+        if (
+            x.requires_grad
+            or not x.is_cuda
+            or getattr(torch.version, "hip", None) is not None
+            or x.numel() // module.in_features > INT8_GEMV_MAX_M
+        ):
             return False
         args = self._gemv_args(module)
         if args is None or args[1] is not None or args[2] != 8:
