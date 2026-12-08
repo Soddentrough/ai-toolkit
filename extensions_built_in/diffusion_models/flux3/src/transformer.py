@@ -394,7 +394,10 @@ class Flux3Transformer(nn.Module, OstrisModelMixin):
 
     @classmethod
     def convert_state_dict_on_load(cls, state_dict):
-        if any(k.startswith("ref_time_in.") for k in state_dict):
+        if any(
+            k.startswith("ref_time_in.") or k.startswith("target_timestep_embedder.")
+            for k in state_dict
+        ):
             raise ValueError(
                 "this is the step-distilled (flow-map) FLUX.3 checkpoint; use the "
                 "base model (flux3_image_klein_* without _sd_)"
