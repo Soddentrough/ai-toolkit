@@ -950,10 +950,12 @@ class QwenImage21Transformer2DModel(
 
     @classmethod
     def convert_state_dict_on_load(cls, state_dict):
-        """Accept the diffusers key layout (split `img_mlp.gate_layer`/`proj`)
-        as well as the comfy one this class uses natively (fused
-        `img_mlp.gate_up`). Comfy checkpoints pass straight through."""
-        if not any(k.endswith(".img_mlp.gate_layer.weight") for k in state_dict):
+        """Accept the diffusers key layout (split `img_mlp.gate_layer`/`proj`,
+        including torchao `_weight_qdata`/`_weight_scale` pairs) as well as the
+        comfy one this class uses natively (fused `img_mlp.gate_up`)."""
+        has_bf16_split = any(k.endswith(".img_mlp.gate_layer.weight") for k in state_dict)
+        has_fp8_split = any(k.endswith(".img_mlp.gate_layer._weight_qdata") for k in state_dict)
+        if not has_bf16_split and not has_fp8_split:
             return state_dict
 
         state_dict = dict(state_dict)
@@ -967,6 +969,20 @@ class QwenImage21Transformer2DModel(
                 )
                 continue
             if key.endswith(".img_mlp.proj.weight"):
+                continue
+            if key.endswith(".img_mlp.gate_layer._weight_qdata"):
+                prefix = key[: -len(".gate_layer._weight_qdata")]
+                new_sd[f"{prefix}.gate_up._weight_qdata"] = torch.cat(
+                    [value, state_dict[f"{prefix}.proj._weight_qdata"]], dim=0
+                )
+                continue
+            if key.endswith(".img_mlp.gate_layer._weight_scale"):
+                prefix = key[: -len(".gate_layer._weight_scale")]
+                new_sd[f"{prefix}.gate_up._weight_scale"] = torch.cat(
+                    [value, state_dict[f"{prefix}.proj._weight_scale"]], dim=0
+                )
+                continue
+            if key.endswith(".img_mlp.proj._weight_qdata") or key.endswith(".img_mlp.proj._weight_scale"):
                 continue
             new_sd[key] = value
         return new_sd

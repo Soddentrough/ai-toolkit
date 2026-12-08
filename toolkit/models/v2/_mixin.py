@@ -565,13 +565,24 @@ class OstrisModelMixin:
 
     @staticmethod
     def _resolve_single_file(name_or_path: str) -> str:
-        """Resolve a .safetensors reference to a local file, downloading
-        'org/repo/path/file.safetensors' hub references as needed."""
+        """Resolve a .safetensors reference to a local file, checking cwd,
+        MODELS_PATH (including stripping a leading 'models/' prefix), or Hub."""
+        from toolkit.paths import MODELS_PATH, TOOLKIT_ROOT
+        from toolkit.models.v2.resolver import resolve_comfy_file
+
         if os.path.isfile(name_or_path):
             return name_or_path
+        for root in (MODELS_PATH, TOOLKIT_ROOT):
+            candidate = os.path.join(root, name_or_path)
+            if os.path.isfile(candidate):
+                return candidate
+        rel = name_or_path[len("models/") :] if name_or_path.startswith("models/") else name_or_path
+        found = resolve_comfy_file(rel, repo_id="", local_only=True)
+        if found is not None:
+            return found
         parts = name_or_path.split("/")
         if len(parts) < 3:
-            raise ValueError(
+            raise FileNotFoundError(
                 f"'{name_or_path}' is not a local file or a hub file reference "
                 "('org/repo/filename.safetensors')."
             )
@@ -666,6 +677,12 @@ class OstrisModelMixin:
         has_quant_markers = "scaled_fp8" in state_dict or any(
             k.endswith(".comfy_quant") for k in state_dict
         )
+        has_torchao_fp8 = any(k.endswith("._weight_qdata") for k in state_dict)
+        has_raw_fp8 = (
+            not has_quant_markers
+            and not has_torchao_fp8
+            and any(v.dtype == torch.float8_e4m3fn for v in state_dict.values())
+        )
         if config is None:
             config = cls.aitk_config_from_state_dict(state_dict)
         if config is None:
@@ -698,6 +715,33 @@ class OstrisModelMixin:
                     if isinstance(m, OstrisLinear) and m.bias is not None:
                         m.bias.data = m.bias.data.to(dtype=dtype)
             model.aitk_is_quantized = True
+        elif has_torchao_fp8:
+            from toolkit.util.comfy_quant_import import import_torchao_fp8_layers
+
+            state_dict, num_quantized = import_torchao_fp8_layers(
+                model, state_dict, orig_dtype=dtype
+            )
+            if cls.aitk_cast_quantized_load:
+                for key, value in state_dict.items():
+                    if value.is_floating_point():
+                        state_dict[key] = value.to(dtype=dtype)
+            cls._load_state_dict_with_quantized(model, state_dict)
+            model.aitk_is_quantized = True
+            model.aitk_qtype = "fp8_rowwise"
+        elif has_raw_fp8:
+            from toolkit.util.comfy_quant_import import import_raw_fp8_layers
+
+            state_dict, num_quantized = import_raw_fp8_layers(
+                model, state_dict, orig_dtype=dtype
+            )
+            if cls.aitk_cast_on_load:
+                for key, value in state_dict.items():
+                    if value.is_floating_point():
+                        state_dict[key] = value.to(dtype=dtype)
+            cls._load_state_dict_with_quantized(model, state_dict)
+            if num_quantized > 0:
+                model.aitk_is_quantized = True
+                model.aitk_qtype = "fp8_rowwise"
         elif cls.aitk_cast_on_load:
             for key, value in state_dict.items():
                 if value.is_floating_point():

@@ -435,3 +435,92 @@ def import_comfy_quantized_layers(
             converted += 1
 
     return state_dict, converted
+
+
+@torch.no_grad()
+def import_torchao_fp8_layers(
+    root: torch.nn.Module,
+    state_dict: Dict[str, torch.Tensor],
+    orig_dtype: torch.dtype = torch.bfloat16,
+) -> Tuple[Dict[str, torch.Tensor], int]:
+    """Attach torchao-style PerRow Float8Tensor pairs
+    (``<prefix>._weight_qdata`` ``float8_e4m3fn`` + ``<prefix>._weight_scale``
+    ``float32``) directly onto ``Float8RowwiseQuantizer`` (``fp8_rowwise``)
+    ``OstrisLinear`` modules with zero dequantization."""
+    state_dict = dict(state_dict)
+    converted = 0
+    qdata_keys = [k for k in state_dict.keys() if k.endswith("._weight_qdata")]
+    if not qdata_keys:
+        return state_dict, 0
+
+    quantizer = get_ostris_quantizer("fp8_rowwise")
+    from toolkit.util.float8_quant import Float8RowwiseQuantizer
+
+    for qkey in qdata_keys:
+        prefix = qkey[: -len("._weight_qdata")]
+        module = root.get_submodule(prefix)
+        if not isinstance(module, torch.nn.Linear):
+            raise ValueError(
+                f"torchao fp8 entry {prefix} points at {type(module).__name__}, "
+                "expected nn.Linear"
+            )
+        qdata = state_dict.pop(qkey)
+        if qdata.dtype != torch.float8_e4m3fn:
+            qdata = qdata.view(torch.float8_e4m3fn)
+        scales = state_dict.pop(f"{prefix}._weight_scale")
+        Float8RowwiseQuantizer.attach_(module, qdata, scales)
+        _to_ostris(module, quantizer, orig_dtype)
+        bias = state_dict.pop(f"{prefix}.bias", None)
+        if bias is not None and module.bias is not None:
+            if bias.dtype == torch.float8_e4m3fn:
+                bias = bias.to(orig_dtype)
+            module._parameters["bias"] = torch.nn.Parameter(
+                bias.detach().clone(), requires_grad=False
+            )
+        converted += 1
+
+    return state_dict, converted
+
+
+@torch.no_grad()
+def import_raw_fp8_layers(
+    root: torch.nn.Module,
+    state_dict: Dict[str, torch.Tensor],
+    orig_dtype: torch.dtype = torch.bfloat16,
+) -> Tuple[Dict[str, torch.Tensor], int]:
+    """Attach raw unscaled ``float8_e4m3fn`` ``nn.Linear`` weights directly onto
+    ``Float8RowwiseQuantizer`` (``fp8_rowwise``) with unit per-row scales so they
+    stay 8-bit in VRAM and run native FP8 GEMMs; cast any remaining raw FP8
+    tensors (e.g. biases, non-Linear weights) to ``orig_dtype``."""
+    state_dict = dict(state_dict)
+    converted = 0
+    quantizer = get_ostris_quantizer("fp8_rowwise")
+    from toolkit.util.float8_quant import Float8RowwiseQuantizer
+
+    for key in list(state_dict.keys()):
+        val = state_dict.get(key)
+        if val is None or val.dtype != torch.float8_e4m3fn:
+            continue
+        if key.endswith(".weight"):
+            prefix = key[: -len(".weight")]
+            try:
+                module = root.get_submodule(prefix)
+            except Exception:
+                module = None
+            if isinstance(module, torch.nn.Linear) and val.ndim == 2:
+                qdata = state_dict.pop(key)
+                scales = torch.ones((qdata.shape[0], 1), dtype=torch.float32)
+                Float8RowwiseQuantizer.attach_(module, qdata, scales)
+                _to_ostris(module, quantizer, orig_dtype)
+                bias = state_dict.pop(f"{prefix}.bias", None)
+                if bias is not None and module.bias is not None:
+                    if bias.dtype == torch.float8_e4m3fn:
+                        bias = bias.to(orig_dtype)
+                    module._parameters["bias"] = torch.nn.Parameter(
+                        bias.detach().clone(), requires_grad=False
+                    )
+                converted += 1
+                continue
+        state_dict[key] = val.to(orig_dtype)
+
+    return state_dict, converted
