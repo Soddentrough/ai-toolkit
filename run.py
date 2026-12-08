@@ -7,6 +7,11 @@ os.environ["HF_XET_HIGH_PERFORMANCE"] = os.getenv("HF_XET_HIGH_PERFORMANCE", "1"
 os.environ["HF_HUB_DISABLE_XET"] = os.getenv("HF_HUB_DISABLE_XET", "0")
 os.environ["NO_ALBUMENTATIONS_UPDATE"] = "1"
 os.environ["OPENCV_FFMPEG_LOGLEVEL"] = "-8"
+os.environ.setdefault("TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL", "1")
+if "CUDA_VISIBLE_DEVICES" in os.environ and "HIP_VISIBLE_DEVICES" not in os.environ:
+    os.environ["HIP_VISIBLE_DEVICES"] = os.environ["CUDA_VISIBLE_DEVICES"]
+elif "HIP_VISIBLE_DEVICES" in os.environ and "CUDA_VISIBLE_DEVICES" not in os.environ:
+    os.environ["CUDA_VISIBLE_DEVICES"] = os.environ["HIP_VISIBLE_DEVICES"]
 seed = None
 if "SEED" in os.environ:
     try:
@@ -15,6 +20,13 @@ if "SEED" in os.environ:
         print(f"Invalid SEED value: {os.environ['SEED']}. SEED must be an integer.")
 
 sys.path.insert(0, os.getcwd())
+
+# Ensure Python's amdsmi matches ROCM_HOME/ROCM_PATH's libamd_smi.so loaded by torch.cuda's CDLL hook
+_rocm_home = os.getenv("ROCM_HOME") or os.getenv("ROCM_PATH")
+if _rocm_home:
+    _rocm_amdsmi_parent = os.path.join(_rocm_home, "share", "amd_smi")
+    if os.path.isdir(os.path.join(_rocm_amdsmi_parent, "amdsmi")) and _rocm_amdsmi_parent not in sys.path:
+        sys.path.insert(0, _rocm_amdsmi_parent)
 
 # The UI launches jobs with no console; keep anything we shell out to (torch
 # compiles, HF git downloads) from flashing a console window. Must come before
